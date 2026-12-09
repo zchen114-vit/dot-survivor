@@ -1,0 +1,74 @@
+{
+  "schema": "dot-survivor-manifest/1",
+  "name": "點點求生：我只是個點",
+  "name_en": "Dot Survivor",
+  "version": "2.1",
+  "api_version": "1",
+  "description": "Vampire-Survivors 類自動射擊生存遊戲。主角與敵人全是圓點。三十六計、二戰名言、卍解、藍染與友哈巴赫 Boss。手機與電腦皆可玩，純靜態單檔。",
+  "language": "zh-Hant",
+  "author": "贊元",
+  "home_url": "https://zchen114-vit.github.io/dot-survivor/",
+  "repository": "https://github.com/zchen114-vit/dot-survivor",
+  "contact": {
+    "type": "github_issues",
+    "url": "https://github.com/zchen114-vit/dot-survivor/issues"
+  },
+  "hosting": "static",
+  "requires_server": false,
+  "doors": {
+    "play": "https://zchen114-vit.github.io/dot-survivor/",
+    "embed": "https://zchen114-vit.github.io/dot-survivor/index.html?embed=1&operator={operator_id}&seed={seed}",
+    "docs_for_agents": "https://zchen114-vit.github.io/dot-survivor/AGENTS.md",
+    "operator_example": "https://zchen114-vit.github.io/dot-survivor/examples/operator.html",
+    "manifest": "https://zchen114-vit.github.io/dot-survivor/api/manifest.json"
+  },
+  "embed": {
+    "method": "iframe",
+    "url_template": "https://zchen114-vit.github.io/dot-survivor/index.html?embed=1&operator={operator_id}&seed={seed}",
+    "snippet": "<iframe src=\"https://zchen114-vit.github.io/dot-survivor/index.html?embed=1&operator=YOUR_ID\" allow=\"autoplay; fullscreen\" style=\"width:100%;height:640px;border:0\"></iframe>",
+    "params": [
+      {"name": "operator", "type": "string", "required": false, "description": "營運者識別碼（只保留英數字、_ . -，最多 40 字）。顯示在遊戲左下角，並包含在所有送出的事件中。"},
+      {"name": "embed", "type": "boolean", "required": false, "values": ["1"], "description": "嵌入模式：隱藏除錯選單入口，並顯示角落的致謝。遊戲在 iframe 內時也會自動視為嵌入模式。"},
+      {"name": "seed", "type": "string", "required": false, "description": "亂數種子，用於可重現的一局（比賽／錦標賽）。相同種子 + 相同操作 → 相同的修正、Boss、計謀順序與升級池。"}
+    ]
+  },
+  "messaging": {
+    "transport": "window.postMessage",
+    "game_to_parent_source": "dot-survivor",
+    "parent_to_game_source": "dot-survivor-operator",
+    "target_origin": "*",
+    "envelope": {"source": "string", "version": "1", "type": "string", "data": "object", "operator": "string|null"}
+  },
+  "events": [
+    {"type": "ready", "when": "遊戲載入完成", "data": ["game", "version", "embedded", "seed", "stages", "modes", "commands", "events"]},
+    {"type": "run_start", "when": "一局開始", "data": ["stage", "stageName", "mode", "seed", "modifier", "boss"]},
+    {"type": "level_up", "when": "升級（phase=reached 升級當下；phase=chosen 玩家選完卡片）", "data": ["phase", "level", "choice", "options"]},
+    {"type": "title_unlocked", "when": "解鎖稱號", "data": ["id", "name", "text"]},
+    {"type": "boss_spawn", "when": "Boss 登場", "data": ["boss", "name", "desc", "stage", "time", "parts"]},
+    {"type": "boss_killed", "when": "Boss（或其一部分）被擊敗", "data": ["kind", "boss", "name", "uid", "stage", "time"]},
+    {"type": "stage_clear", "when": "關卡通關", "data": ["stage", "stageName", "mode", "seed", "modifier", "boss", "cleared", "survivalTime", "kills", "level", "titles"]},
+    {"type": "run_end", "when": "一局結束（死亡／通關／中途離開）", "data": ["stage", "stageName", "mode", "seed", "modifier", "boss", "cause", "cleared", "survivalTime", "kills", "level", "stageReached", "titles", "forbidden", "dmgTaken"]},
+    {"type": "state", "when": "回應 get_state", "data": ["scene", "paused", "running", "time", "kills", "level", "hp", "maxHp", "forbidden", "bankai", "titles", "muted", "embedded"]},
+    {"type": "paused", "when": "回應 pause", "data": ["同 state"]},
+    {"type": "resumed", "when": "回應 resume", "data": ["同 state"]},
+    {"type": "muted", "when": "回應 mute", "data": ["muted", "note"]},
+    {"type": "command_error", "when": "指令參數不合法", "data": ["command", "error"]}
+  ],
+  "commands": [
+    {"type": "start", "data": {"stage": "1|2|3（選填，預設 1）", "mode": "\"normal\"|\"melee\"（選填）", "seed": "字串或數字（選填）；null 表示不用種子"}, "effect": "開始（或重開）一局"},
+    {"type": "pause", "data": {}, "effect": "暫停進行中的遊戲，回覆 paused"},
+    {"type": "resume", "data": {}, "effect": "繼續，回覆 resumed"},
+    {"type": "mute", "data": {"muted": "boolean（選填，預設 true）"}, "effect": "靜音（目前遊戲沒有音效，僅記錄狀態），回覆 muted"},
+    {"type": "get_state", "data": {}, "effect": "回覆 state"}
+  ],
+  "license": {
+    "phase": 1,
+    "summary": "免費供應：可免費嵌入與營運，必須保留致謝「由 贊元 提供 · 點點求生」；不得重新託管或修改檔案；不得代替作者宣稱任何付費牆或收費。",
+    "free_to_embed": true,
+    "free_to_operate": true,
+    "credit_required": "由 贊元 提供 · 點點求生",
+    "rehosting_allowed": false,
+    "modification_allowed": false,
+    "payments": "none (phase 1)"
+  }
+}

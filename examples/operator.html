@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>點點求生 · 營運者範例（Embed / Event API）</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#07070f;color:#e8e8f0;font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif}
+header{padding:10px 14px;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;border-bottom:1px solid #223}
+header h1{font-size:18px;margin:0}header .s{font-size:12px;color:#9ab}
+main{display:flex;gap:12px;padding:12px;flex-wrap:wrap}
+.game{flex:2 1 560px;min-width:300px}
+iframe{width:100%;height:min(72vh,640px);border:2px solid #345;border-radius:10px;background:#000;display:block}
+.side{flex:1 1 320px;min-width:280px;display:flex;flex-direction:column;gap:12px}
+.box{background:#0d1220;border:1px solid #2a3a55;border-radius:10px;padding:10px}
+.box h2{font-size:14px;margin:0 0 8px;color:#ffd77a}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+button,select,input{font:inherit;font-size:13px;background:#16223a;color:#e8f0ff;border:1px solid #4a6a9a;border-radius:7px;padding:5px 9px;cursor:pointer}
+input{width:110px;cursor:text}
+#log{height:230px;overflow:auto;font:12px/1.45 Consolas,Menlo,monospace;background:#05070d;border-radius:6px;padding:6px}
+#log div{border-bottom:1px dashed #1c2638;padding:2px 0;white-space:pre-wrap;word-break:break-all}
+#log .t{color:#7fe0ff}#log .bad{color:#ff7070}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:3px 4px;border-bottom:1px solid #1c2638;text-align:left}
+th{color:#9ab;font-weight:normal}
+.k{color:#9ab;font-size:12px}
+</style>
+</head>
+<body>
+<header><h1>點點求生 · 營運者範例</h1><span class="s">這個頁面用 iframe 嵌入遊戲，透過 postMessage 接收事件、送出指令。純靜態，無伺服器。</span></header>
+<main>
+ <div class="game"><iframe id="game" title="點點求生" allow="autoplay; fullscreen"></iframe></div>
+ <div class="side">
+  <div class="box"><h2>指令 → 遊戲</h2>
+   <div class="row">
+    <label class="k">關卡 <select id="stage"><option>1</option><option>2</option><option>3</option></select></label>
+    <label class="k">模式 <select id="mode"><option value="normal">一般</option><option value="melee">近戰</option></select></label>
+    <label class="k">種子 <input id="seed" placeholder="例如 tourney-1"></label>
+   </div>
+   <div class="row" style="margin-top:6px">
+    <button data-cmd="start">▶ 開始 start</button><button data-cmd="pause">⏸ 暫停</button><button data-cmd="resume">⏵ 繼續</button>
+    <button data-cmd="mute">🔇 mute</button><button data-cmd="get_state">ℹ 取得狀態</button>
+   </div>
+  </div>
+  <div class="box"><h2>排行榜（由 run_end 建立）</h2>
+   <table id="lb"><thead><tr><th>#</th><th>種子</th><th>存活</th><th>擊殺</th><th>等級</th><th>結果</th></tr></thead><tbody></tbody></table>
+   <div class="k" id="lbEmpty">還沒有結束的一局。</div>
+  </div>
+  <div class="box"><h2>即時事件 log</h2><div id="log"></div></div>
+ </div>
+</main>
+<script>
+// ---- 1. 嵌入遊戲：網址參數 operator / embed / seed ----
+const params=new URLSearchParams(location.search);
+const OPERATOR=params.get('operator')||'demo-operator';
+const gameUrl='../index.html?embed=1&operator='+encodeURIComponent(OPERATOR);
+document.getElementById('game').src=gameUrl;
+
+window.__events=[];          // 測試用：收到的所有事件
+const $log=document.getElementById('log');
+const board=JSON.parse(localStorage.getItem('dotsurv_demo_lb')||'[]');
+
+function addLog(ev,bad){
+ const d=document.createElement('div');if(bad)d.className='bad';
+ d.innerHTML='<span class="t">'+ev.type+'</span> '+escapeHtml(JSON.stringify(ev.data))+' <span class="k">op='+escapeHtml(String(ev.operator))+'</span>';
+ $log.prepend(d);
+}
+function escapeHtml(s){return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+
+// ---- 2. 接收遊戲事件 ----
+window.addEventListener('message',e=>{
+ const m=e.data;
+ if(!m||typeof m!=='object'||m.source!=='dot-survivor')return;   // 驗證格式
+ if(e.source!==document.getElementById('game').contentWindow)return; // 只接受我們嵌入的 iframe
+ window.__events.push(m);
+ addLog(m,m.type==='command_error');
+ if(m.type==='run_end'){addToBoard(m.data);}
+});
+
+// ---- 3. 送出指令 ----
+function send(type,data){
+ document.getElementById('game').contentWindow.postMessage({source:'dot-survivor-operator',version:'1',type,data:data||{}},'*');
+}
+document.querySelectorAll('[data-cmd]').forEach(b=>b.addEventListener('click',()=>{
+ const t=b.dataset.cmd;
+ if(t==='start'){
+  const d={stage:+document.getElementById('stage').value,mode:document.getElementById('mode').value};
+  const s=document.getElementById('seed').value.trim();if(s)d.seed=s;
+  send('start',d);
+ }else send(t,{});
+}));
+
+// ---- 4. 排行榜 ----
+function addToBoard(d){
+ board.push({seed:d.seed,time:d.survivalTime,kills:d.kills,level:d.level,cleared:d.cleared,cause:d.cause,stage:d.stageReached});
+ board.sort((a,b)=>(b.cleared-a.cleared)||(b.time-a.time)||(b.kills-a.kills));
+ board.splice(20);
+ localStorage.setItem('dotsurv_demo_lb',JSON.stringify(board));
+ renderBoard();
+}
+function renderBoard(){
+ const tb=document.querySelector('#lb tbody');tb.innerHTML='';
+ board.forEach((r,i)=>{const tr=document.createElement('tr');
+  tr.innerHTML='<td>'+(i+1)+'</td><td>'+escapeHtml(r.seed||'-')+'</td><td>'+r.time+'s</td><td>'+r.kills+'</td><td>'+r.level+'</td><td>'+(r.cleared?'通關':escapeHtml(r.cause||'死亡'))+'</td>';
+  tb.appendChild(tr);});
+ document.getElementById('lbEmpty').style.display=board.length?'none':'block';
+}
+renderBoard();
+</script>
+</body>
+</html>

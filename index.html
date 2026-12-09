@@ -52,6 +52,10 @@ h2{font-size:clamp(20px,4.5vw,30px);margin:.2em 0;color:#ffe9a8;text-shadow:0 0 
 #toast small{display:block;color:#fb8;font-size:12px;margin-top:2px}
 @keyframes tin{from{transform:scale(1.6);opacity:0}to{transform:scale(1);opacity:1}}
 #fire{position:fixed;right:12px;bottom:12px;z-index:5;width:64px;height:64px;font-size:14px}
+#credit{position:fixed;right:8px;bottom:4px;z-index:9;font-size:11px;color:rgba(255,255,255,.55);text-decoration:none;background:rgba(0,0,0,.35);padding:2px 7px;border-radius:8px;pointer-events:auto}
+#credit:hover{color:#fff}
+#opTag{position:fixed;left:8px;bottom:4px;z-index:9;font-size:10px;color:rgba(255,255,255,.4);pointer-events:none}
+body.embedded #bDbg{display:none}
 </style>
 </head>
 <body>
@@ -390,6 +394,7 @@ try{const s=JSON.parse(localStorage.getItem('dotsurv_v1')||'null');if(s){SAVE=Ob
 function save(){try{localStorage.setItem('dotsurv_v1',JSON.stringify(SAVE));}catch(e){}}
 function unlock(id){
  if(SAVE.titles[id])return;SAVE.titles[id]=Date.now();save();
+ EMBED.titles[id]=1;const t0=TITLES.find(x=>x.id===id);embPost('title_unlocked',{id,name:t0?t0.n:id,text:t0?t0.txt:''});
  const t=TITLES.find(x=>x.id===id);if(!t)return;
  const d=document.createElement('div');d.innerHTML='🏆 解鎖稱號「'+t.n+'」<small>'+t.txt+'</small>';
  document.getElementById('toast').appendChild(d);setTimeout(()=>d.remove(),4800);
@@ -461,7 +466,7 @@ addEventListener('keydown',e=>{
  if(e.code==='KeyP'||e.code==='Escape'){if(scene==='play')showPause();else if(scene==='pause')resumeGame();}
  if(scene==='cut'){if(!e.repeat&&cut&&cut.t>0.8)skipCut();return;}
  if(e.code==='KeyF'&&G.run)toggleHold();
- if(e.code==='F2'||e.code==='Backquote'){if(scene==='play'){showPause(true);}else if(scene==='pause')showPause(true);}
+ if((e.code==='F2'||e.code==='Backquote')&&!EMBED_ACTIVE){if(scene==='play'){showPause(true);}else if(scene==='pause')showPause(true);}
  if(scene==='levelup'&&['Digit1','Digit2','Digit3'].includes(e.code)){choose(+e.code.slice(5)-1);}
 });
 addEventListener('keyup',e=>{KEY[e.code]=false;});
@@ -498,6 +503,9 @@ function xpNeed(l){return Math.floor(4+l*3.2+Math.pow(l,1.45)*.6);}
 
 function startRun(stage,o){
  o=o||{};
+ const seed_=o.unseed?'':((o.seed!==undefined&&o.seed!==null&&o.seed!=='')?String(o.seed):(EMBED.urlSeed||null));
+ if(seed_){Math.random=mulberry32(hashSeed(seed_));}
+ EMBED.titles={};EMBED.sent={};
  E=[];B=[];EB=[];GM=[];PT=[];RG=[];TX=[];LN=[];SL=[];BM=[];BO=[];
  Object.assign(G,{run:true,over:false,clear:false,t:o.t||0,stage,phase:0,escape:0,kills:0,lvl:1,xp:0,need:xpNeed(1),pend:0,hold:false,god:!!o.god,melee:!!o.melee,
   banner:null,bq:[],shake:0,flash:0,hurtF:0,uid:1,waves:[],schedI:0,spawnAcc:0,quiet:0,wobble:0,myopia:0,base:null,core:null,chest:null,
@@ -527,6 +535,8 @@ function startRun(stage,o){
  if(G.t>=STAGES[stage-1].bossAt&&STAGES[stage-1].bossAt>0){G.t=STAGES[stage-1].bossAt-0.5;}
  if(stage===3&&o.phase===4){G.bossSpawned=true;G.bossKilled=true;startWave('zouwei');}
  if(o.phase===3)G.t=Math.max(G.t,PHASES[3].t0);
+ G.seed=seed_;
+ embPost('run_start',embRunInfo());
 }
 function recalc(){
  const pl=P.pl,fb=P.fb;
@@ -644,7 +654,9 @@ function openLevelUp(forced){
 }
 function choose(i){
  if(scene!=='levelup'||!G.choices[i])return;
- applyChoice(G.choices[i]);G.pend--;ov.classList.add('hidden');
+ const ch_=G.choices[i],ds_=describe(ch_);applyChoice(ch_);
+ embPost('level_up',{phase:'chosen',level:G.lvl,choice:{kind:ch_.k,id:ch_.id,name:ds_.n},options:G.choices.map(c=>({kind:c.k,id:c.id}))});
+ G.pend--;ov.classList.add('hidden');
  if(G.pend>0){openLevelUp();}else{scene='play';}
 }
 
@@ -710,7 +722,7 @@ function hurtP(d){
  if(P.hp<=0)die();return true;
 }
 function die(){
- G.run=false;G.over=true;
+ G.run=false;G.over=true;embSendRunEnd(Object.keys(P.fb).length?'forbidden_death':'death');
  const b=BO[0];if(b&&!b.dead){let hp=0,mh=0;for(const x of BO){hp+=x.hp;mh+=x.mhp;}if(hp/mh<0.03){SAVE.stats.lastsec++;unlock('lastsec');}}
  burst(P.x,P.y,120,'#ffffff',320,1.2,4);ring(P.x,P.y,10,420,'#ffffff',.8,5);shake(18);G.flash=.8;
  endRun(false);
@@ -742,6 +754,7 @@ function killBoss(b){
  shake(22);G.flash=1;G.hitstop=.25;
  for(let i=0;i<14;i++)dropGem(b.x+rnd(-b.r,b.r),b.y+rnd(-b.r,b.r),b.kind==='big'?30:20);
  bossSay(b,BOSS_DEATH[b.kind]||'「……（句號）」');
+ embPost('boss_killed',embBossInfo(b));
  if(b.kind==='aizen'){SAVE.stats.aizen++;unlock('aizen');}
  if(b.kind==='yhwach'){SAVE.stats.yhwach++;unlock('yhwach');}
 
@@ -1168,6 +1181,7 @@ function spawnBossSet(kind){
   if(kind==='yhwach')bossSay(b,'「我，已經看見了。」');
   if(kind==='queen')spawnGuards(b,8);}
  pushBanner({kind:'boss',name:info.title,desc:info.desc,dur:3.4});
+ embPost('boss_spawn',{boss:kind,name:info.title,desc:info.desc,stage:G.stage,time:Math.round(G.t*10)/10,parts:BO.map(x=>x.kind)});
  G.bossIntro=1.6;shake(14);
 }
 function spawnGuards(b,n){for(let i=0;i<n;i++){const g=spawnE('guard',b.x,b.y,{keep:1,qg:b.uid,ga:i*TAU/n});g.spd=0;}}
@@ -1566,7 +1580,9 @@ function stageClear(){
  if(G.stage===1)unlock('king');if(G.stage===3)unlock('period');
  if(P.fb.glass){SAVE.stats.glassClear++;unlock('glassking');}
  if(G.dmgTaken===0){SAVE.stats.flawless++;unlock('flawless');}
+ embPost('stage_clear',Object.assign(embRunInfo(),{cleared:true,survivalTime:Math.round(G.t*10)/10,kills:G.kills,level:G.lvl,titles:embTitlesList(Object.keys(EMBED.titles))}));
  endRun(true);
+ embSendRunEnd('stage_clear');
  setTimeout(()=>{if(G.clear)showOver(true);},1200);
 }
 function updPhase(dt){
@@ -1657,7 +1673,7 @@ function step(dt0){
 const XPB=[1,1.4,1.9];
 function gainXP(v){
  const mid=G.mod?G.mod.id:'';G.xp+=v*S.xp*XPB[G.stage-1]*(G.melee?1.4:1)*(G.xpEvt>0?2:1)*(mid==='fog'||mid==='heavy'?1.3:mid==='harvest'?1.25:mid==='bombfest'?1.2:1);
- while(G.xp>=G.need){G.xp-=G.need;G.lvl++;G.need=xpNeed(G.lvl);G.pend++;
+ while(G.xp>=G.need){G.xp-=G.need;G.lvl++;G.need=xpNeed(G.lvl);G.pend++;embPost('level_up',{phase:'reached',level:G.lvl});
   ring(P.x,P.y,10,260,'#6fd6ff',.6,5);ring(P.x,P.y,10,170,'#ffffff',.45,3);burst(P.x,P.y,60,'#6fd6ff',280,.9,4);burst(P.x,P.y,30,'#ffffff',200,.7,3);G.flash=Math.max(G.flash,.35);shake(4);
   statMax('lvl',G.lvl);}
 }
@@ -2192,6 +2208,96 @@ function drawCut(){
  ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
  skip_hint();
 }
+// ================= EMBED / OPERATOR API v1 =================
+// 只有在 iframe 內（或網址帶 embed=1）才會對父頁面送出事件、顯示角落資訊；一般人類玩家不受影響。
+const EMBED=(()=>{
+ const q=new URLSearchParams(location.search);
+ let framed=false;try{framed=window.parent!==window;}catch(e){framed=true;}
+ const op=(q.get('operator')||'').replace(/[^\w.\-]/g,'').slice(0,40);
+ const sd=(q.get('seed')||'').slice(0,40);
+ const em=q.get('embed')==='1'||q.get('embed')==='true';
+ return {framed,operator:op,urlSeed:sd,embed:em,muted:false,titles:{},sent:{},seq:0,cmdOk:0};
+})();
+const EMBED_ACTIVE=EMBED.framed||EMBED.embed;
+const EMBED_HOME='https://zchen114-vit.github.io/dot-survivor/';
+// ---- 可重現亂數（seed） ----
+function hashSeed(s){let h=2166136261>>>0;s=String(s);for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
+if(EMBED.urlSeed){Math.random=mulberry32(hashSeed(EMBED.urlSeed));}
+// ---- 送出事件 ----
+function embPost(type,data){
+ if(!EMBED.framed)return;
+ const msg={source:'dot-survivor',version:'1',type,data:data||{},operator:EMBED.operator||null};
+ try{window.parent.postMessage(msg,'*');}catch(e){}
+}
+function embTitlesList(ids){return ids.map(id=>{const t=TITLES.find(x=>x.id===id);return {id,name:t?t.n:id};});}
+function embRunInfo(){
+ return {stage:G.stage,stageName:STAGES[G.stage-1].name,mode:G.melee?'melee':'normal',seed:G.seed||null,
+  modifier:G.mod?{id:G.mod.id,name:G.mod.n}:null,boss:G.bossKind||null};
+}
+function embSnapshot(){
+ return Object.assign(embRunInfo(),{scene,paused:scene==='pause',running:!!G.run,time:Math.round(G.t*10)/10,kills:G.kills,level:G.lvl,
+  hp:Math.round(P.hp),maxHp:P.mhp,forbidden:Object.keys(P.fb),bankai:Object.keys(P.bk),
+  titles:embTitlesList(Object.keys(EMBED.titles)),muted:EMBED.muted,embedded:EMBED_ACTIVE});
+}
+function embSendRunEnd(cause){
+ if(EMBED.sent.end)return;EMBED.sent.end=1;
+ const d=Object.assign(embRunInfo(),{cause,cleared:!!G.clear,survivalTime:Math.round(G.t*10)/10,kills:G.kills,level:G.lvl,stageReached:G.stage,
+  titles:embTitlesList(Object.keys(EMBED.titles)),forbidden:Object.keys(P.fb),dmgTaken:G.dmgTaken});
+ embPost('run_end',d);
+}
+function embBossInfo(b){
+ const set=G.bossKind||b.kind,info=BI[b.kind]||((b.kind==='twinA'||b.kind==='twinB')?BI.twin:(['comma','ques','excl'].includes(b.kind)?BI.punct:BI[set]));
+ return {kind:b.kind,boss:set,name:info?info.title:b.n,uid:b.uid,stage:G.stage,time:Math.round(G.t*10)/10};
+}
+// ---- 接收指令 ----
+const CMD_TYPES=['start','pause','resume','mute','get_state'];
+function cmdError(type,error){embPost('command_error',{command:type||null,error});}
+function embHandleCommand(m){
+ const type=m.type;
+ const d=(m.data===undefined||m.data===null)?{}:m.data;
+ if(typeof d!=='object'||Array.isArray(d)){cmdError(type,'data 必須是物件');return;}
+ if(type==='start'){
+  let stage=1;
+  if(d.stage!==undefined){if(![1,2,3].includes(d.stage)){cmdError(type,'stage 必須是 1、2 或 3');return;}stage=d.stage;}
+  let melee=false;
+  if(d.mode!==undefined){if(d.mode!=='normal'&&d.mode!=='melee'){cmdError(type,'mode 必須是 "normal" 或 "melee"');return;}melee=d.mode==='melee';}
+  let seed=null;
+  if(d.seed!==undefined&&d.seed!==null){if(typeof d.seed!=='string'&&typeof d.seed!=='number'){cmdError(type,'seed 必須是字串或數字');return;}seed=String(d.seed).slice(0,40);}
+  else seed=EMBED.urlSeed||null;
+  if(cut){cut=null;snapC=null;document.getElementById('toast').style.visibility='';}
+  startRun(stage,{melee,seed,unseed:(d.seed===null)});
+ }else if(type==='pause'){
+  if(scene==='play')showPause();
+  embPost('paused',embSnapshot());
+ }else if(type==='resume'){
+  if(scene==='pause')resumeGame();
+  embPost('resumed',embSnapshot());
+ }else if(type==='mute'){
+  EMBED.muted=(d.muted===undefined)?true:!!d.muted;
+  embPost('muted',{muted:EMBED.muted,note:'遊戲目前沒有音效，此指令會被記錄但不影響畫面'});
+ }else if(type==='get_state'){
+  embPost('state',embSnapshot());
+ }
+}
+addEventListener('message',e=>{
+ const m=e.data;
+ if(!m||typeof m!=='object'||Array.isArray(m))return;
+ if(m.source!=='dot-survivor-operator')return;
+ if(m.version!==undefined&&String(m.version)!=='1')return;
+ if(typeof m.type!=='string'||!CMD_TYPES.includes(m.type))return;
+ try{embHandleCommand(m);}catch(err){cmdError(m.type,'指令處理失敗');}
+});
+// ---- 角落資訊 ----
+function embInitUI(){
+ if(!EMBED_ACTIVE)return;
+ document.body.classList.add('embedded');
+ const cr=document.createElement('a');cr.id='credit';cr.href=EMBED_HOME;cr.target='_blank';cr.rel='noopener noreferrer';cr.textContent='由 贊元 提供 · 點點求生';
+ document.body.appendChild(cr);
+ if(EMBED.operator){const o=document.createElement('div');o.id='opTag';o.textContent='operator: '+EMBED.operator;document.body.appendChild(o);}
+}
+function embReady(){embInitUI();embPost('ready',{game:'點點求生：我只是個點',version:'2',embedded:EMBED_ACTIVE,seed:EMBED.urlSeed||null,stages:STAGES.map((s,i)=>({stage:i+1,name:s.name})),modes:['normal','melee'],
+ commands:CMD_TYPES,events:['ready','run_start','level_up','title_unlocked','boss_spawn','boss_killed','stage_clear','run_end','state','paused','resumed','muted','command_error']});}
 // ================= UI / MENUS / MAIN =================
 const DBG={melee:false,sword8:false,god:false,speed:1,lvl:1,allpool:false};
 let lastStage=1,lastOpts={};
@@ -2203,7 +2309,7 @@ function showMenu(){
  '<div class="sub">你是一個普通的白點。某天，全世界的點都想撞你。<br>傳說海底火山裡有顆「宇宙句號」，拿到它，這段故事就能寫完。</div>'+
  '<button class="btn" data-act="start" data-s="1">開始遊戲：平原（關卡 1）</button>'+
  '<button class="btn '+(un?'':'')+'" data-act="startmelee">近戰模式（全程只能砍）'+(un?'':' 🔒 通關後解鎖')+'</button>'+
- '<div class="row"><button class="btn sm" data-act="titles">稱號圖鑑</button><button class="btn sm" data-act="debug">除錯選單 / 跳關</button><button class="btn sm" data-act="help">操作說明</button></div>'+
+ '<div class="row"><button class="btn sm" data-act="titles">稱號圖鑑</button>'+(EMBED_ACTIVE?'':'<button class="btn sm" data-act="debug">除錯選單 / 跳關</button>')+'<button class="btn sm" data-act="help">操作說明</button></div>'+
  '<div class="sub" style="margin-top:14px;font-size:12px">v2：每局的 Boss、計謀順序、升級池、修正與事件都會隨機。關卡 1 完整；關 2、3 部分內容（可用除錯選單跳關／預覽死亡過場）。</div></div>';
  ov.classList.remove('hidden');
 }
@@ -2260,7 +2366,7 @@ function dbgHTML(inGame){
 function showPause(dbg){
  scene='pause';
  if(dbg){ov.innerHTML=dbgHTML(true);}
- else ov.innerHTML='<div class="panel"><h2>暫停</h2><button class="btn" data-act="resume">繼續</button><button class="btn" data-act="restart">重開這一局</button><button class="btn" data-act="debug2">除錯選單</button><button class="btn" data-act="menu">回主選單</button></div>';
+ else ov.innerHTML='<div class="panel"><h2>暫停</h2><button class="btn" data-act="resume">繼續</button><button class="btn" data-act="restart">重開這一局</button><button class="btn" data-act="menu">回主選單</button></div>';
  ov.classList.remove('hidden');
 }
 function resumeGame(){ov.classList.add('hidden');scene='play';}
@@ -2298,11 +2404,11 @@ ov.addEventListener('click',e=>{
  const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act;
  if(a==='start')resolveStart(+el.dataset.s,{});
  else if(a==='startmelee'){if(SAVE.melee||DBG.melee)resolveStart(1,{melee:true});else{el.textContent='🔒 先通關一次才能解鎖（或用除錯選單）';}}
- else if(a==='menu')showMenu();
+ else if(a==='menu'){if(G.run&&scene!=='over')embSendRunEnd('quit');showMenu();}
  else if(a==='titles'){ov.innerHTML=titlesHTML();}
  else if(a==='help'){ov.innerHTML=helpHTML();}
- else if(a==='debug'){ov.innerHTML=dbgHTML(false);}
- else if(a==='debug2'){ov.innerHTML=dbgHTML(true);}
+ else if(a==='debug'){if(EMBED_ACTIVE)return;ov.innerHTML=dbgHTML(false);}
+ else if(a==='debug2'){if(EMBED_ACTIVE)return;ov.innerHTML=dbgHTML(true);}
  else if(a==='dtog'){DBG[el.dataset.k]=!DBG[el.dataset.k];ov.innerHTML=dbgHTML(scene==='pause');}
  else if(a==='dspeed'){DBG.speed=DBG.speed>=6?1:DBG.speed===1?3:6;if(scene==='pause'&&G.run)G.speed=DBG.speed;ov.innerHTML=dbgHTML(scene==='pause');}
  else if(a==='dlvl'){DBG.lvl=DBG.lvl>=20?1:DBG.lvl===1?5:DBG.lvl===5?10:20;ov.innerHTML=dbgHTML(scene==='pause');}
@@ -2315,7 +2421,7 @@ ov.addEventListener('click',e=>{
  else if(a==='dforb'){if(!P.fb[el.dataset.f]){applyChoice({k:'forb',id:el.dataset.f});}resumeGame();}
  else if(a==='resume')resumeGame();
  else if(a==='resetsave'){SAVE.titles={};SAVE.cleared={};SAVE.melee=false;for(const k in SAVE.stats)SAVE.stats[k]=0;save();el.textContent='已清除 ✔';}
- else if(a==='restart')resolveStart(lastStage,lastOpts);
+ else if(a==='restart'){if(G.run)embSendRunEnd('quit');resolveStart(lastStage,lastOpts);}
  else if(a==='again')resolveStart(lastStage,lastOpts.t?{}:lastOpts);
  else if(a==='next')resolveStart(Math.min(3,G.stage+1),{melee:G.melee});
  else if(a==='pick')choose(+el.dataset.i);
@@ -2338,7 +2444,7 @@ function frame(ts){
 }
 addEventListener('resize',resize);
 window.__g={G,P,S,CUTS,BK,BI,EVENTS,fireEvent,startCut,spawnBossSet,skipCut,get cut(){return cut;},startRun,step,render,gainXP,dg,startWave,SAVE,applyChoice,get E(){return E;},get BO(){return BO;},get GM(){return GM;},get scene(){return scene;},choose,showMenu,openLevelUp,spawnE};
-resize();showMenu();requestAnimationFrame(frame);
+resize();showMenu();embReady();requestAnimationFrame(frame);
 setInterval(()=>{if(G.run)save();},10000);
 </script>
 </body>
