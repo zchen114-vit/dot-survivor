@@ -2247,9 +2247,10 @@ function embSendRunEnd(cause){
  embPost('run_end',d);
 }
 function embBossInfo(b){
- const set=G.bossKind||b.kind,info=BI[b.kind]||((b.kind==='twinA'||b.kind==='twinB')?BI.twin:(['comma','ques','excl'].includes(b.kind)?BI.punct:BI[set]));
- return {kind:b.kind,boss:set,name:info?info.title:b.n,uid:b.uid,stage:G.stage,time:Math.round(G.t*10)/10};
+ const info=BI[b.kind]||((b.kind==='twinA'||b.kind==='twinB')?BI.twin:(['comma','ques','excl'].includes(b.kind)?BI.punct:(G.bossKind?BI[G.bossKind]:null)));
+ return {kind:b.kind,boss:setBossId(info,b),name:info?info.title:b.n,uid:b.uid,stage:G.stage,time:Math.round(G.t*10)/10};
 }
+function setBossId(info,b){for(const k in BI)if(BI[k]===info)return k;return b.kind;}
 // ---- 接收指令 ----
 const CMD_TYPES=['start','pause','resume','mute','get_state'];
 function cmdError(type,error){embPost('command_error',{command:type||null,error});}
